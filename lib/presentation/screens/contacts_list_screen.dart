@@ -4,8 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/contact_list_notifier.dart';
 import '../widgets/contact_tile.dart';
 
-/// Contacts list with pull-to-refresh, load-more footer and four body states:
-/// initial spinner, loaded list, empty message, and error with Retry.
+/// Contacts list with search, pull-to-refresh and load-more pagination.
 class ContactsListScreen extends ConsumerStatefulWidget {
   const ContactsListScreen({super.key});
 
@@ -14,6 +13,8 @@ class ContactsListScreen extends ConsumerStatefulWidget {
 }
 
 class _ContactsListScreenState extends ConsumerState<ContactsListScreen> {
+  final TextEditingController _searchController = TextEditingController();
+
   @override
   void initState() {
     super.initState();
@@ -26,17 +27,60 @@ class _ContactsListScreenState extends ConsumerState<ContactsListScreen> {
   }
 
   @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  /// Clears both the text field and the notifier query in one place.
+  void _clearSearch(ContactListNotifier notifier) {
+    _searchController.clear();
+    notifier.onQueryChanged('');
+  }
+
+  @override
   Widget build(BuildContext context) {
     final state = ref.watch(contactListProvider);
     final notifier = ref.read(contactListProvider.notifier);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Contacts')),
-      body: _buildBody(state, notifier),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            child: TextField(
+              controller: _searchController,
+              onChanged: notifier.onQueryChanged,
+              textInputAction: TextInputAction.search,
+              decoration: InputDecoration(
+                hintText: 'Search by name or email',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _searchController.text.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Clear search',
+                        icon: const Icon(Icons.clear),
+                        onPressed: () => _clearSearch(notifier),
+                      ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(28),
+                ),
+              ),
+            ),
+          ),
+          Expanded(child: _buildBody(state, notifier)),
+        ],
+      ),
     );
   }
 
   Widget _buildBody(ContactsState state, ContactListNotifier notifier) {
+    // A non-empty query always shows search progress/results, never pagination.
+    if (state.query.isNotEmpty) {
+      return _buildSearchBody(state, notifier);
+    }
+
     // State 1: first load with no cached contacts to show yet.
     if (state.isLoadingInitial) {
       return const Center(child: CircularProgressIndicator());
@@ -111,6 +155,65 @@ class _ContactsListScreenState extends ConsumerState<ContactsListScreen> {
                 },
               ),
             ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Search spinner, error, no-match message, or a plain non-paginated list.
+  Widget _buildSearchBody(ContactsState state, ContactListNotifier notifier) {
+    if (state.isSearching) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (state.errorMessage != null) {
+      return _MessageView(
+        icon: Icons.error_outline,
+        title: 'Could not search contacts',
+        message: state.errorMessage!,
+        buttonLabel: 'Retry',
+        onPressed: () => notifier.onQueryChanged(state.query),
+      );
+    }
+
+    if (state.contacts.isEmpty) {
+      return Column(
+        children: [
+          if (state.isOffline)
+            const _StatusBanner(
+              text: 'You are offline — showing saved contacts.',
+              isError: false,
+            ),
+          Expanded(
+            child: _MessageView(
+              icon: Icons.search_off,
+              title: 'No contacts match "${state.query}"',
+              message: state.isOffline
+                  ? 'You are offline. Only saved contacts were searched.'
+                  : 'Try a different name or email.',
+              buttonLabel: 'Clear search',
+              onPressed: () => _clearSearch(notifier),
+            ),
+          ),
+        ],
+      );
+    }
+
+    return Column(
+      children: [
+        if (state.isOffline)
+          const _StatusBanner(
+            text: 'You are offline — showing saved contacts.',
+            isError: false,
+          ),
+        Expanded(
+          child: ListView.builder(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            itemCount: state.contacts.length,
+            itemBuilder: (context, index) {
+              return ContactTile(contact: state.contacts[index]);
+            },
           ),
         ),
       ],

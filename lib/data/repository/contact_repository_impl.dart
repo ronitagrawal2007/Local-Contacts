@@ -35,6 +35,34 @@ class ContactRepositoryImpl implements ContactRepository {
   }
 
   @override
+  Future<ContactSearchResult> searchContacts(String query) async {
+    final trimmed = query.trim();
+
+    try {
+      final users = await _api.searchUsers(query: trimmed);
+      final contacts = users.map(_contactFromApi).toList();
+
+      // Cache every match so a later offline search can find it.
+      for (final contact in contacts) {
+        await _store.put(contact);
+      }
+      return ContactSearchResult(contacts: contacts, isOffline: false);
+    } on ApiException catch (error) {
+      final isConnectionProblem = error.kind == ApiExceptionKind.network ||
+          error.kind == ApiExceptionKind.timeout;
+      if (!isConnectionProblem) rethrow;
+
+      // Offline: search what is already saved in Hive instead.
+      final needle = trimmed.toLowerCase();
+      final matches = _store.readAll().where((contact) {
+        return contact.name.toLowerCase().contains(needle) ||
+            contact.email.toLowerCase().contains(needle);
+      }).toList();
+      return ContactSearchResult(contacts: matches, isOffline: true);
+    }
+  }
+
+  @override
   List<Contact> getCachedContacts() => _store.readAll();
 
   @override

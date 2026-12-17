@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_exception.dart';
@@ -5,7 +7,7 @@ import '../../data/data_providers.dart';
 import '../../domain/entities/contact.dart';
 import '../../domain/use_cases/contact_use_cases.dart';
 
-/// Exposes the three use-cases as providers so the notifier only asks for them.
+/// Exposes the use-cases as providers so the notifier only asks for them.
 final getContactsPageProvider = Provider<GetContactsPage>((ref) {
   return GetContactsPage(ref.watch(contactRepositoryProvider));
 });
@@ -14,12 +16,17 @@ final getCachedContactsProvider = Provider<GetCachedContacts>((ref) {
   return GetCachedContacts(ref.watch(contactRepositoryProvider));
 });
 
+final searchContactsProvider = Provider<SearchContacts>((ref) {
+  return SearchContacts(ref.watch(contactRepositoryProvider));
+});
+
 /// Immutable snapshot of everything the contacts list screen needs to draw.
 class ContactsState {
   const ContactsState({
     this.contacts = const <Contact>[],
     this.isLoadingInitial = true,
     this.isLoadingMore = false,
+    this.isSearching = false,
     this.hasMore = false,
     this.isOffline = false,
     this.errorMessage,
@@ -34,6 +41,9 @@ class ContactsState {
 
   /// True while the next page is loading (footer spinner).
   final bool isLoadingMore;
+
+  /// True while the search debounce or request is running.
+  final bool isSearching;
 
   /// True while the server may still have more pages.
   final bool hasMore;
@@ -51,6 +61,7 @@ class ContactsState {
     List<Contact>? contacts,
     bool? isLoadingInitial,
     bool? isLoadingMore,
+    bool? isSearching,
     bool? hasMore,
     bool? isOffline,
     String? errorMessage,
@@ -61,6 +72,7 @@ class ContactsState {
       contacts: contacts ?? this.contacts,
       isLoadingInitial: isLoadingInitial ?? this.isLoadingInitial,
       isLoadingMore: isLoadingMore ?? this.isLoadingMore,
+      isSearching: isSearching ?? this.isSearching,
       hasMore: hasMore ?? this.hasMore,
       isOffline: isOffline ?? this.isOffline,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
@@ -69,26 +81,48 @@ class ContactsState {
   }
 }
 
-/// Owns the first load, pagination and error/offline state of the list.
+/// Owns the first load, pagination, search and error/offline state of the list.
 class ContactListNotifier extends Notifier<ContactsState> {
   /// Rows requested per page; matches ApiConfig.pageSize.
   static const int pageSize = 10;
 
+  // Wait until typing pauses for 350 ms before calling the search API.
+  static const Duration _searchDebounce = Duration(milliseconds: 350);
+
   late GetContactsPage _getContactsPage;
   late GetCachedContacts _getCachedContacts;
+  late SearchContacts _searchContacts;
 
   // Number of API rows already fetched for the current list.
   int _skip = 0;
 
+  // Latest operation token; older responses with a smaller id are ignored.
+  int _requestId = 0;
+  Timer? _debounceTimer;
+  bool _disposed = false;
+
   @override
   ContactsState build() {
+    _disposed = false;
     _getContactsPage = ref.watch(getContactsPageProvider);
     _getCachedContacts = ref.watch(getCachedContactsProvider);
+    _searchContacts = ref.watch(searchContactsProvider);
+
+    ref.onDispose(() {
+      _disposed = true;
+      _debounceTimer?.cancel();
+    });
+
     return const ContactsState();
   }
 
+  bool _isCurrent(int requestId) => !_disposed && requestId == _requestId;
+
   /// First load: show cache when present, then fetch page 1 from the API.
-  Future<void> loadInitial() async {
+  Future<void> loadInitial() => _loadFirstPage(++_requestId);
+
+  /// Page 1 used by first load and by clearing the search box.
+  Future<void> _loadFirstPage(int requestId) async {
     _skip = 0;
     final cached = _getCachedContacts.execute();
 
@@ -97,6 +131,7 @@ class ContactListNotifier extends Notifier<ContactsState> {
       // Full-screen spinner only when there is nothing cached to show.
       isLoadingInitial: cached.isEmpty,
       isLoadingMore: false,
+      isSearching: false,
       hasMore: false,
       isOffline: false,
       clearError: true,
@@ -104,6 +139,7 @@ class ContactListNotifier extends Notifier<ContactsState> {
 
     try {
       final page = await _getContactsPage.execute(limit: pageSize, skip: 0);
+      if (!_isCurrent(requestId)) return;
       _skip = page.length;
       state = state.copyWith(
         contacts: page,
@@ -114,18 +150,21 @@ class ContactListNotifier extends Notifier<ContactsState> {
         clearError: true,
       );
     } on ApiException catch (error) {
+      if (!_isCurrent(requestId)) return;
       _handleFirstPageError(error, cached);
     }
   }
 
   /// Pull-to-refresh: fetch page 1 again and replace the visible list.
   Future<void> refresh() async {
+    final requestId = ++_requestId;
     final currentContacts = state.contacts;
     _skip = 0;
     state = state.copyWith(clearError: true);
 
     try {
       final page = await _getContactsPage.execute(limit: pageSize, skip: 0);
+      if (!_isCurrent(requestId)) return;
       _skip = page.length;
       state = state.copyWith(
         contacts: page,
@@ -136,23 +175,28 @@ class ContactListNotifier extends Notifier<ContactsState> {
         clearError: true,
       );
     } on ApiException catch (error) {
+      if (!_isCurrent(requestId)) return;
       _handleFirstPageError(error, currentContacts);
     }
   }
 
   /// Loads the next page when the user scrolls near the bottom.
   Future<void> loadMore() async {
-    if (state.isLoadingInitial ||
+    if (state.query.isNotEmpty ||
+        state.isSearching ||
+        state.isLoadingInitial ||
         state.isLoadingMore ||
         !state.hasMore ||
         state.isOffline) {
       return;
     }
 
+    final requestId = ++_requestId;
     state = state.copyWith(isLoadingMore: true, clearError: true);
 
     try {
       final page = await _getContactsPage.execute(limit: pageSize, skip: _skip);
+      if (!_isCurrent(requestId)) return;
       _skip += page.length;
       state = state.copyWith(
         contacts: [...state.contacts, ...page],
@@ -160,6 +204,7 @@ class ContactListNotifier extends Notifier<ContactsState> {
         hasMore: page.length == pageSize,
       );
     } on ApiException catch (error) {
+      if (!_isCurrent(requestId)) return;
       final isConnectionProblem = error.kind == ApiExceptionKind.network ||
           error.kind == ApiExceptionKind.timeout;
       state = state.copyWith(
@@ -167,6 +212,72 @@ class ContactListNotifier extends Notifier<ContactsState> {
         isOffline: isConnectionProblem,
         errorMessage: isConnectionProblem ? null : error.message,
         clearError: isConnectionProblem,
+      );
+    }
+  }
+
+  /// Called on every search box change; waits 350 ms before searching.
+  void onQueryChanged(String query) {
+    _debounceTimer?.cancel();
+    // Every new query invalidates any search or page load already in flight.
+    final requestId = ++_requestId;
+    final trimmed = query.trim();
+
+    if (trimmed.isEmpty) {
+      // Empty query is not debounced: restore the normal paginated list now.
+      state = state.copyWith(
+        query: '',
+        isSearching: false,
+        isLoadingMore: false,
+        hasMore: false,
+        clearError: true,
+      );
+      _loadFirstPage(requestId);
+      return;
+    }
+
+    state = state.copyWith(
+      query: trimmed,
+      isSearching: true,
+      isLoadingMore: false,
+      hasMore: false,
+      isOffline: false,
+      clearError: true,
+    );
+
+    _debounceTimer = Timer(_searchDebounce, () {
+      _search(trimmed, requestId);
+    });
+  }
+
+  /// Runs the actual search; stale responses are dropped by requestId.
+  Future<void> _search(String query, int requestId) async {
+    if (!_isCurrent(requestId)) return;
+
+    try {
+      final result = await _searchContacts.execute(query);
+      if (!_isCurrent(requestId)) return;
+
+      state = state.copyWith(
+        contacts: result.contacts,
+        isLoadingInitial: false,
+        isLoadingMore: false,
+        isSearching: false,
+        hasMore: false,
+        isOffline: result.isOffline,
+        clearError: true,
+      );
+    } on ApiException catch (error) {
+      if (!_isCurrent(requestId)) return;
+
+      state = state.copyWith(
+        contacts: const <Contact>[],
+        isLoadingInitial: false,
+        isLoadingMore: false,
+        isSearching: false,
+        hasMore: false,
+        isOffline: false,
+        errorMessage: error.message,
       );
     }
   }

@@ -15,6 +15,17 @@ class GetContactsPage {
   }
 }
 
+/// Searches contacts online, falling back to cached matches when offline.
+class SearchContacts {
+  const SearchContacts(this._repository);
+
+  final ContactRepository _repository;
+
+  Future<ContactSearchResult> execute(String query) {
+    return _repository.searchContacts(query);
+  }
+}
+
 /// Reads every saved contact from Hive.
 class GetCachedContacts {
   const GetCachedContacts(this._repository);

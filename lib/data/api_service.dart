@@ -21,6 +21,35 @@ class ApiService {
   }) async {
     final uri = Uri.parse('${ApiConfig.baseUrl}/users?limit=$limit&skip=$skip');
     final json = await _getJson(uri);
+    return _usersFrom(json);
+  }
+
+  /// GET /users/search?q=...&limit=&skip= — users matching the query text.
+  Future<List<Map<String, dynamic>>> searchUsers({
+    required String query,
+    int limit = ApiConfig.pageSize,
+    int skip = 0,
+  }) async {
+    // Uri.replace encodes q, so spaces and symbols are safe in the URL.
+    final uri = Uri.parse('${ApiConfig.baseUrl}/users/search').replace(
+      queryParameters: {
+        'q': query,
+        'limit': '$limit',
+        'skip': '$skip',
+      },
+    );
+    final json = await _getJson(uri);
+    return _usersFrom(json);
+  }
+
+  /// GET /users/{id} — raw details of one user.
+  Future<Map<String, dynamic>> fetchContact(int id) async {
+    final uri = Uri.parse('${ApiConfig.baseUrl}/users/$id');
+    return _getJson(uri);
+  }
+
+  /// Both list endpoints wrap their rows in a "users" list.
+  List<Map<String, dynamic>> _usersFrom(Map<String, dynamic> json) {
     final users = json['users'];
     if (users is! List) {
       throw const ApiException(
@@ -40,12 +69,6 @@ class ApiService {
       result.add(Map<String, dynamic>.from(item));
     }
     return result;
-  }
-
-  /// GET /users/{id} — raw details of one user.
-  Future<Map<String, dynamic>> fetchContact(int id) async {
-    final uri = Uri.parse('${ApiConfig.baseUrl}/users/$id');
-    return _getJson(uri);
   }
 
   /// Shared GET + timeout + typed error translation for every call.
