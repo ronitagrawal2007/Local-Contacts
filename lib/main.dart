@@ -4,6 +4,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 
 import 'data/data_providers.dart';
 import 'data/local/hive_contacts_store.dart';
+import 'presentation/screens/contacts_list_screen.dart';
 
 Future<void> main() async {
   // Required before using plugins such as Hive's path_provider.
@@ -40,9 +41,7 @@ class LocalContactsApp extends StatelessWidget {
         colorSchemeSeed: Colors.teal,
         brightness: Brightness.light,
       ),
-      home: const Scaffold(
-        body: Center(child: Text('Local Contacts')),
-      ),
+      home: const ContactsListScreen(),
     );
   }
 }

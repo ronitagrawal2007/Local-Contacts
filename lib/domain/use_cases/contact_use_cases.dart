@@ -1,0 +1,34 @@
+import '../contact_repository.dart';
+import '../entities/contact.dart';
+
+/// Use-cases sit between UI and the repository so each screen action has one
+/// named operation. They also keep widgets/notifiers free of data-layer types.
+
+/// Loads one page of contacts (network first, cached in Hive by the repo).
+class GetContactsPage {
+  const GetContactsPage(this._repository);
+
+  final ContactRepository _repository;
+
+  Future<List<Contact>> execute({required int limit, required int skip}) {
+    return _repository.fetchPage(limit: limit, skip: skip);
+  }
+}
+
+/// Reads every saved contact from Hive.
+class GetCachedContacts {
+  const GetCachedContacts(this._repository);
+
+  final ContactRepository _repository;
+
+  List<Contact> execute() => _repository.getCachedContacts();
+}
+
+/// Reads one saved contact by id, or null when it is missing.
+class GetContactById {
+  const GetContactById(this._repository);
+
+  final ContactRepository _repository;
+
+  Contact? execute(int id) => _repository.getContactById(id);
+}
