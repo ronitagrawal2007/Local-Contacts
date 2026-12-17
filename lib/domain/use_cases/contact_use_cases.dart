@@ -1,5 +1,6 @@
 import '../contact_repository.dart';
 import '../entities/contact.dart';
+import '../entities/sync_op.dart';
 
 /// Use-cases sit between UI and the repository so each screen action has one
 /// named operation. They also keep widgets/notifiers free of data-layer types.
@@ -51,4 +52,59 @@ class RefreshContact {
   final ContactRepository _repository;
 
   Future<Contact?> execute(int id) => _repository.refreshContact(id);
+}
+
+/// Creates a contact locally (negative id, pending) and queues a create op.
+class CreateContact {
+  const CreateContact(this._repository);
+
+  final ContactRepository _repository;
+
+  Future<Contact> execute(Contact draft) => _repository.createContact(draft);
+}
+
+/// Saves an edited contact locally as pending and queues an update op.
+class UpdateContact {
+  const UpdateContact(this._repository);
+
+  final ContactRepository _repository;
+
+  Future<Contact> execute(Contact contact) =>
+      _repository.updateContact(contact);
+}
+
+/// Deletes a contact locally and queues a delete op.
+class DeleteContact {
+  const DeleteContact(this._repository);
+
+  final ContactRepository _repository;
+
+  Future<void> execute(int id) => _repository.deleteContact(id);
+}
+
+/// Reads all queued sync operations in FIFO order.
+class GetPendingOps {
+  const GetPendingOps(this._repository);
+
+  final ContactRepository _repository;
+
+  List<SyncOp> execute() => _repository.getPendingOps();
+}
+
+/// Removes a finished operation from the queue.
+class MarkOpDone {
+  const MarkOpDone(this._repository);
+
+  final ContactRepository _repository;
+
+  Future<void> execute(String opId) => _repository.markOpDone(opId);
+}
+
+/// Marks an operation failed and bumps its retry count.
+class MarkOpFailed {
+  const MarkOpFailed(this._repository);
+
+  final ContactRepository _repository;
+
+  Future<void> execute(String opId) => _repository.markOpFailed(opId);
 }

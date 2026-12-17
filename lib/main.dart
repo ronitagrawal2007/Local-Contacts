@@ -5,6 +5,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'core/app_router.dart';
 import 'data/data_providers.dart';
 import 'data/local/hive_contacts_store.dart';
+import 'data/local/hive_sync_queue.dart';
 
 Future<void> main() async {
   // Required before using plugins such as Hive's path_provider.
@@ -13,14 +14,16 @@ Future<void> main() async {
   // Hive needs its application documents folder before any box is opened.
   await Hive.initFlutter();
 
-  // Stage 1 opens both boxes; later stages add their providers on top.
-  await Hive.openBox<dynamic>('sync_box');
+  // Both boxes are opened before the app starts and injected via providers.
+  final syncBox = await Hive.openBox<dynamic>('sync_box');
+  final queue = HiveSyncQueue(syncBox);
   final store = await HiveContactsStore.open();
 
   runApp(
     ProviderScope(
       overrides: [
         contactsStoreProvider.overrideWithValue(store),
+        syncQueueProvider.overrideWithValue(queue),
       ],
       child: const LocalContactsApp(),
     ),

@@ -39,6 +39,20 @@ class _ContactsListScreenState extends ConsumerState<ContactsListScreen> {
     notifier.onQueryChanged('');
   }
 
+  /// Opens detail, then reloads from Hive so edits/deletes show immediately.
+  Future<void> _openDetail(int contactId, ContactListNotifier notifier) async {
+    await context.push('/contact/$contactId');
+    if (!mounted) return;
+    notifier.refreshFromCache();
+  }
+
+  /// Opens the new-contact form, then reloads from Hive on return.
+  Future<void> _openNewContact(ContactListNotifier notifier) async {
+    await context.push('/contact/new');
+    if (!mounted) return;
+    notifier.refreshFromCache();
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(contactListProvider);
@@ -46,6 +60,11 @@ class _ContactsListScreenState extends ConsumerState<ContactsListScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Contacts')),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () => _openNewContact(notifier),
+        tooltip: 'New contact',
+        child: const Icon(Icons.add),
+      ),
       body: Column(
         children: [
           Padding(
@@ -155,7 +174,7 @@ class _ContactsListScreenState extends ConsumerState<ContactsListScreen> {
                   final contact = state.contacts[index];
                   return ContactTile(
                     contact: contact,
-                    onTap: () => context.push('/contact/${contact.id}'),
+                    onTap: () => _openDetail(contact.id, notifier),
                   );
                 },
               ),
@@ -220,7 +239,7 @@ class _ContactsListScreenState extends ConsumerState<ContactsListScreen> {
               final contact = state.contacts[index];
               return ContactTile(
                 contact: contact,
-                onTap: () => context.push('/contact/${contact.id}'),
+                onTap: () => _openDetail(contact.id, notifier),
               );
             },
           ),
@@ -291,8 +310,9 @@ class _StatusBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final background =
-        isError ? colors.errorContainer : colors.surfaceContainerHighest;
+    final background = isError
+        ? colors.errorContainer
+        : colors.surfaceContainerHighest;
     final foreground = isError ? colors.onErrorContainer : colors.onSurface;
 
     return Material(
@@ -301,7 +321,9 @@ class _StatusBanner extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         child: Row(
           children: [
-            Expanded(child: Text(text, style: TextStyle(color: foreground))),
+            Expanded(
+              child: Text(text, style: TextStyle(color: foreground)),
+            ),
             if (onRetry != null)
               TextButton(onPressed: onRetry, child: const Text('Retry')),
           ],

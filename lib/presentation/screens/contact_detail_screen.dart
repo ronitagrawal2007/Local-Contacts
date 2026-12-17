@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../domain/entities/contact.dart';
 import '../providers/contact_detail_providers.dart';
+import '../widgets/sync_badge.dart';
 
 /// Shows one cached contact; refreshes synced rows from the API after frame 1.
 class ContactDetailScreen extends ConsumerStatefulWidget {
@@ -43,6 +44,67 @@ class _ContactDetailScreenState extends ConsumerState<ContactDetailScreen> {
     setState(() => _contact = refreshed);
   }
 
+  /// Opens the edit form, then reloads the row from Hive (no network).
+  Future<void> _openEdit() async {
+    await context.push('/contact/${widget.contactId}/edit');
+    if (!mounted) return;
+
+    final reloaded = ref.read(getContactByIdProvider).execute(widget.contactId);
+    if (reloaded == null) {
+      // The row disappeared while editing: go back safely instead of crashing.
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        setState(() => _contact = null);
+      }
+      return;
+    }
+    setState(() => _contact = reloaded);
+  }
+
+  /// Asks before deleting, then removes locally and returns to the list.
+  Future<void> _confirmDelete() async {
+    final contact = _contact;
+    if (contact == null) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Delete contact?'),
+          content: Text(
+            'Delete "${_orDash(contact.name)}"? This removes it from this '
+            'device and queues a delete for sync.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Delete'),
+            ),
+          ],
+        );
+      },
+    );
+    if (confirmed != true || !mounted) return;
+
+    await ref.read(deleteContactProvider).execute(widget.contactId);
+    if (!mounted) return;
+    _leaveToList();
+  }
+
+  /// Pops back to the list, or goes home when there is no back stack.
+  void _leaveToList() {
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go('/');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final contact = _contact;
@@ -51,7 +113,11 @@ class _ContactDetailScreenState extends ConsumerState<ContactDetailScreen> {
       appBar: AppBar(title: const Text('Contact details')),
       body: contact == null
           ? const _NotFoundView()
-          : _ContactDetails(contact: contact),
+          : _ContactDetails(
+              contact: contact,
+              onEdit: _openEdit,
+              onDelete: _confirmDelete,
+            ),
     );
   }
 }
@@ -99,11 +165,17 @@ class _NotFoundView extends StatelessWidget {
   }
 }
 
-/// Scrollable detail body with avatar, name, status, email and phone.
+/// Scrollable detail body with avatar, name, status, email, phone and actions.
 class _ContactDetails extends StatelessWidget {
-  const _ContactDetails({required this.contact});
+  const _ContactDetails({
+    required this.contact,
+    required this.onEdit,
+    required this.onDelete,
+  });
 
   final Contact contact;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -127,9 +199,7 @@ class _ContactDetails extends StatelessWidget {
                 style: textTheme.headlineSmall,
               ),
               const SizedBox(height: 12),
-              Center(
-                child: Chip(label: Text(contact.syncStatus.label)),
-              ),
+              Center(child: SyncBadge(status: contact.syncStatus)),
               const SizedBox(height: 24),
               _InfoRow(
                 icon: Icons.email_outlined,
@@ -141,6 +211,29 @@ class _ContactDetails extends StatelessWidget {
                 icon: Icons.phone_outlined,
                 label: 'Phone',
                 value: _orDash(contact.phone),
+              ),
+              const SizedBox(height: 32),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: onEdit,
+                      icon: const Icon(Icons.edit_outlined),
+                      label: const Text('Edit'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: onDelete,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Theme.of(context).colorScheme.error,
+                      ),
+                      icon: const Icon(Icons.delete_outline),
+                      label: const Text('Delete'),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -160,9 +253,9 @@ class _Avatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final fallback = Text(
       _initials(contact.name),
-      style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-            fontWeight: FontWeight.w600,
-          ),
+      style: Theme.of(
+        context,
+      ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w600),
     );
     final avatarUrl = contact.avatar.trim();
 
@@ -236,8 +329,5 @@ String _initials(String name) {
       .toList();
   if (words.isEmpty) return '?';
 
-  return words
-      .take(2)
-      .map((word) => word[0].toUpperCase())
-      .join();
+  return words.take(2).map((word) => word[0].toUpperCase()).join();
 }

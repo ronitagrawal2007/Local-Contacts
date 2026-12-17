@@ -180,6 +180,33 @@ class ContactListNotifier extends Notifier<ContactsState> {
     }
   }
 
+  /// Reloads the visible list from Hive only (no network) after returning
+  /// from a detail/form route, so local create/edit/delete shows at once.
+  void refreshFromCache() {
+    if (_disposed) return;
+    _debounceTimer?.cancel();
+    // Local rows are the source of truth now; drop any response in flight.
+    _requestId++;
+
+    final cached = _getCachedContacts.execute();
+    final query = state.query;
+    final contacts = query.isEmpty
+        ? cached
+        : cached.where((contact) {
+            final needle = query.toLowerCase();
+            return contact.name.toLowerCase().contains(needle) ||
+                contact.email.toLowerCase().contains(needle);
+          }).toList();
+
+    state = state.copyWith(
+      contacts: contacts,
+      isLoadingInitial: false,
+      isLoadingMore: false,
+      isSearching: false,
+      clearError: true,
+    );
+  }
+
   /// Loads the next page when the user scrolls near the bottom.
   Future<void> loadMore() async {
     if (state.query.isNotEmpty ||
@@ -198,14 +225,21 @@ class ContactListNotifier extends Notifier<ContactsState> {
       final page = await _getContactsPage.execute(limit: pageSize, skip: _skip);
       if (!_isCurrent(requestId)) return;
       _skip += page.length;
+      // Skip ids already visible (for example after refreshFromCache showed
+      // Hive rows that belong to this server page).
+      final shownIds = state.contacts.map((contact) => contact.id).toSet();
+      final fresh = page
+          .where((contact) => !shownIds.contains(contact.id))
+          .toList();
       state = state.copyWith(
-        contacts: [...state.contacts, ...page],
+        contacts: [...state.contacts, ...fresh],
         isLoadingMore: false,
         hasMore: page.length == pageSize,
       );
     } on ApiException catch (error) {
       if (!_isCurrent(requestId)) return;
-      final isConnectionProblem = error.kind == ApiExceptionKind.network ||
+      final isConnectionProblem =
+          error.kind == ApiExceptionKind.network ||
           error.kind == ApiExceptionKind.timeout;
       state = state.copyWith(
         isLoadingMore: false,
@@ -285,7 +319,8 @@ class ContactListNotifier extends Notifier<ContactsState> {
   /// Keeps fallback contacts visible and turns the error into offline or an
   /// error message, so the spinner always stops.
   void _handleFirstPageError(ApiException error, List<Contact> fallback) {
-    final isConnectionProblem = error.kind == ApiExceptionKind.network ||
+    final isConnectionProblem =
+        error.kind == ApiExceptionKind.network ||
         error.kind == ApiExceptionKind.timeout;
 
     state = state.copyWith(
@@ -301,6 +336,7 @@ class ContactListNotifier extends Notifier<ContactsState> {
 }
 
 /// The list screen watches this provider; buttons call its notifier methods.
-final contactListProvider = NotifierProvider<ContactListNotifier, ContactsState>(
-  ContactListNotifier.new,
-);
+final contactListProvider =
+    NotifierProvider<ContactListNotifier, ContactsState>(
+      ContactListNotifier.new,
+    );

@@ -12,3 +12,8 @@ final getContactByIdProvider = Provider<GetContactById>((ref) {
 final refreshContactProvider = Provider<RefreshContact>((ref) {
   return RefreshContact(ref.watch(contactRepositoryProvider));
 });
+
+/// Deletes one contact locally and queues the delete op.
+final deleteContactProvider = Provider<DeleteContact>((ref) {
+  return DeleteContact(ref.watch(contactRepositoryProvider));
+});

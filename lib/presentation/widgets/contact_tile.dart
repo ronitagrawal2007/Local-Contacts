@@ -1,14 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../domain/entities/contact.dart';
+import 'sync_badge.dart';
 
 /// One row in the contacts list: avatar, full name, email and phone.
 class ContactTile extends StatelessWidget {
-  const ContactTile({
-    super.key,
-    required this.contact,
-    required this.onTap,
-  });
+  const ContactTile({super.key, required this.contact, required this.onTap});
 
   final Contact contact;
   final VoidCallback onTap;
@@ -40,6 +37,7 @@ class ContactTile extends StatelessWidget {
         ],
       ),
       isThreeLine: true,
+      trailing: SyncBadge(status: contact.syncStatus),
     );
   }
 
@@ -85,9 +83,6 @@ class ContactTile extends StatelessWidget {
         .toList();
     if (words.isEmpty) return '?';
 
-    return words
-        .take(2)
-        .map((word) => word[0].toUpperCase())
-        .join();
+    return words.take(2).map((word) => word[0].toUpperCase()).join();
   }
 }
