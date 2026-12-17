@@ -63,6 +63,19 @@ class ContactRepositoryImpl implements ContactRepository {
   }
 
   @override
+  Future<Contact?> refreshContact(int id) async {
+    try {
+      final json = await _api.fetchContact(id);
+      final contact = _contactFromApi(json);
+      await _store.put(contact);
+      return contact;
+    } on ApiException {
+      // Keep the cached row untouched when the refresh cannot complete.
+      return null;
+    }
+  }
+
+  @override
   List<Contact> getCachedContacts() => _store.readAll();
 
   @override

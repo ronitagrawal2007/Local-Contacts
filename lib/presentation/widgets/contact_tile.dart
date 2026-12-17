@@ -4,13 +4,19 @@ import '../../domain/entities/contact.dart';
 
 /// One row in the contacts list: avatar, full name, email and phone.
 class ContactTile extends StatelessWidget {
-  const ContactTile({super.key, required this.contact});
+  const ContactTile({
+    super.key,
+    required this.contact,
+    required this.onTap,
+  });
 
   final Contact contact;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return ListTile(
+      onTap: onTap,
       leading: _buildAvatar(context),
       title: Text(
         _orDash(contact.name),

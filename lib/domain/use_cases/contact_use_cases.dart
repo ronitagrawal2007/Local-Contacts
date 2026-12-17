@@ -43,3 +43,12 @@ class GetContactById {
 
   Contact? execute(int id) => _repository.getContactById(id);
 }
+
+/// Refreshes one contact from the API; null means keep the cached row.
+class RefreshContact {
+  const RefreshContact(this._repository);
+
+  final ContactRepository _repository;
+
+  Future<Contact?> execute(int id) => _repository.refreshContact(id);
+}

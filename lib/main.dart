@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
+import 'core/app_router.dart';
 import 'data/data_providers.dart';
 import 'data/local/hive_contacts_store.dart';
-import 'presentation/screens/contacts_list_screen.dart';
 
 Future<void> main() async {
   // Required before using plugins such as Hive's path_provider.
@@ -33,7 +33,7 @@ class LocalContactsApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    return MaterialApp.router(
       title: 'Local Contacts',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
@@ -41,7 +41,7 @@ class LocalContactsApp extends StatelessWidget {
         colorSchemeSeed: Colors.teal,
         brightness: Brightness.light,
       ),
-      home: const ContactsListScreen(),
+      routerConfig: appRouter,
     );
   }
 }

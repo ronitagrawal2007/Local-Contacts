@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../providers/contact_list_notifier.dart';
 import '../widgets/contact_tile.dart';
@@ -151,7 +152,11 @@ class _ContactsListScreenState extends ConsumerState<ContactsListScreen> {
                     }
                     return const SizedBox(height: 24);
                   }
-                  return ContactTile(contact: state.contacts[index]);
+                  final contact = state.contacts[index];
+                  return ContactTile(
+                    contact: contact,
+                    onTap: () => context.push('/contact/${contact.id}'),
+                  );
                 },
               ),
             ),
@@ -212,7 +217,11 @@ class _ContactsListScreenState extends ConsumerState<ContactsListScreen> {
             padding: const EdgeInsets.symmetric(vertical: 8),
             itemCount: state.contacts.length,
             itemBuilder: (context, index) {
-              return ContactTile(contact: state.contacts[index]);
+              final contact = state.contacts[index];
+              return ContactTile(
+                contact: contact,
+                onTap: () => context.push('/contact/${contact.id}'),
+              );
             },
           ),
         ),

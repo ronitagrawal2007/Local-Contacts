@@ -23,6 +23,9 @@ abstract class ContactRepository {
   /// Searches the API, falling back to cached Hive matches when offline.
   Future<ContactSearchResult> searchContacts(String query);
 
+  /// Fetches one contact from the API and saves it; null on any API failure.
+  Future<Contact?> refreshContact(int id);
+
   /// Reads every saved contact from local storage, in saved order.
   List<Contact> getCachedContacts();
 
