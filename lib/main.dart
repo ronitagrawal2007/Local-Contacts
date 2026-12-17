@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
+import 'data/data_providers.dart';
 import 'data/local/hive_contacts_store.dart';
 
 Future<void> main() async {
@@ -13,9 +14,16 @@ Future<void> main() async {
 
   // Stage 1 opens both boxes; later stages add their providers on top.
   await Hive.openBox<dynamic>('sync_box');
-  await HiveContactsStore.open();
+  final store = await HiveContactsStore.open();
 
-  runApp(const ProviderScope(child: LocalContactsApp()));
+  runApp(
+    ProviderScope(
+      overrides: [
+        contactsStoreProvider.overrideWithValue(store),
+      ],
+      child: const LocalContactsApp(),
+    ),
+  );
 }
 
 /// Root widget: Material 3 light theme with a teal seed colour.

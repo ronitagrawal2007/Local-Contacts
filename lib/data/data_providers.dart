@@ -1,0 +1,27 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../domain/contact_repository.dart';
+import 'api_service.dart';
+import 'local/hive_contacts_store.dart';
+import 'repository/contact_repository_impl.dart';
+
+/// The single ApiService used by the app.
+final apiServiceProvider = Provider<ApiService>((ref) {
+  return ApiService();
+});
+
+/// Filled in main() with the store opened after Hive.initFlutter().
+/// Throws if some code reads it before the override is installed.
+final contactsStoreProvider = Provider<HiveContactsStore>((ref) {
+  throw UnimplementedError(
+    'contactsStoreProvider must be overridden in main()',
+  );
+});
+
+/// Screens and use-cases depend on the ContactRepository interface only.
+final contactRepositoryProvider = Provider<ContactRepository>((ref) {
+  return ContactRepositoryImpl(
+    api: ref.watch(apiServiceProvider),
+    store: ref.watch(contactsStoreProvider),
+  );
+});
