@@ -46,9 +46,16 @@ abstract class ContactRepository {
   /// All queued sync operations in FIFO order (pending and failed).
   List<SyncOp> getPendingOps();
 
+  /// Puts failed operations back to pending with retries reset to zero.
+  Future<void> resetFailedOps();
+
   /// Marks an operation finished by removing it from the queue.
   Future<void> markOpDone(String opId);
 
-  /// Marks an operation failed and increments its retry count.
+  /// Counts one failed attempt. The op stays pending until the third failure,
+  /// then becomes failed and the saved contact is marked failed too.
   Future<void> markOpFailed(String opId);
+
+  /// Changes only the badge of a saved contact; does nothing if it is gone.
+  Future<void> setContactSyncStatus(int id, SyncStatus status);
 }

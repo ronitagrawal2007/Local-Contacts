@@ -14,13 +14,19 @@ class ApiService {
 
   final http.Client _client;
 
+  // Every call sends and accepts JSON, including GET requests.
+  static const Map<String, String> _jsonHeaders = {
+    'Content-Type': 'application/json',
+    'Accept': 'application/json',
+  };
+
   /// GET /users?limit=10&skip=0 — one page of users.
   Future<List<Map<String, dynamic>>> fetchUsers({
     int limit = ApiConfig.pageSize,
     int skip = 0,
   }) async {
     final uri = Uri.parse('${ApiConfig.baseUrl}/users?limit=$limit&skip=$skip');
-    final json = await _getJson(uri);
+    final json = await _send('GET', uri);
     return _usersFrom(json);
   }
 
@@ -32,20 +38,38 @@ class ApiService {
   }) async {
     // Uri.replace encodes q, so spaces and symbols are safe in the URL.
     final uri = Uri.parse('${ApiConfig.baseUrl}/users/search').replace(
-      queryParameters: {
-        'q': query,
-        'limit': '$limit',
-        'skip': '$skip',
-      },
+      queryParameters: {'q': query, 'limit': '$limit', 'skip': '$skip'},
     );
-    final json = await _getJson(uri);
+    final json = await _send('GET', uri);
     return _usersFrom(json);
   }
 
   /// GET /users/{id} — raw details of one user.
   Future<Map<String, dynamic>> fetchContact(int id) async {
     final uri = Uri.parse('${ApiConfig.baseUrl}/users/$id');
-    return _getJson(uri);
+    return _send('GET', uri);
+  }
+
+  /// POST /users/add — returns the object DummyJSON pretends to save.
+  /// DummyJSON simulates success and does NOT persist writes; that is expected.
+  Future<Map<String, dynamic>> createUser(Map<String, dynamic> payload) {
+    final uri = Uri.parse('${ApiConfig.baseUrl}/users/add');
+    return _send('POST', uri, body: payload);
+  }
+
+  /// PUT /users/{id} — returns the object DummyJSON pretends to update.
+  Future<Map<String, dynamic>> updateUser(
+    int id,
+    Map<String, dynamic> payload,
+  ) {
+    final uri = Uri.parse('${ApiConfig.baseUrl}/users/$id');
+    return _send('PUT', uri, body: payload);
+  }
+
+  /// DELETE /users/{id} — returns the object DummyJSON pretends to delete.
+  Future<Map<String, dynamic>> deleteUser(int id) {
+    final uri = Uri.parse('${ApiConfig.baseUrl}/users/$id');
+    return _send('DELETE', uri);
   }
 
   /// Both list endpoints wrap their rows in a "users" list.
@@ -71,13 +95,32 @@ class ApiService {
     return result;
   }
 
-  /// Shared GET + timeout + typed error translation for every call.
-  Future<Map<String, dynamic>> _getJson(Uri uri) async {
+  /// Shared request + timeout + typed error translation for every call.
+  Future<Map<String, dynamic>> _send(
+    String method,
+    Uri uri, {
+    Map<String, dynamic>? body,
+  }) async {
     try {
-      final response = await _client.get(uri).timeout(ApiConfig.timeout);
+      final request = switch (method) {
+        'GET' => _client.get(uri, headers: _jsonHeaders),
+        'POST' => _client.post(
+          uri,
+          headers: _jsonHeaders,
+          body: jsonEncode(body),
+        ),
+        'PUT' => _client.put(
+          uri,
+          headers: _jsonHeaders,
+          body: jsonEncode(body),
+        ),
+        'DELETE' => _client.delete(uri, headers: _jsonHeaders),
+        _ => throw ArgumentError.value(method, 'method'),
+      };
+      final response = await request.timeout(ApiConfig.timeout);
 
-      // Anything other than 200 is a server-side failure.
-      if (response.statusCode != 200) {
+      // DummyJSON returns 201 for a created user, so accept every 2xx.
+      if (response.statusCode < 200 || response.statusCode >= 300) {
         throw ApiException(
           kind: ApiExceptionKind.server,
           message: 'Server replied with ${response.statusCode}.',

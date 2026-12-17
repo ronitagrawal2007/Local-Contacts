@@ -91,6 +91,15 @@ class GetPendingOps {
   List<SyncOp> execute() => _repository.getPendingOps();
 }
 
+/// Puts failed operations back to pending so the next flush tries them again.
+class ResetFailedOps {
+  const ResetFailedOps(this._repository);
+
+  final ContactRepository _repository;
+
+  Future<void> execute() => _repository.resetFailedOps();
+}
+
 /// Removes a finished operation from the queue.
 class MarkOpDone {
   const MarkOpDone(this._repository);

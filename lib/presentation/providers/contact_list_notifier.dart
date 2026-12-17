@@ -140,12 +140,15 @@ class ContactListNotifier extends Notifier<ContactsState> {
     try {
       final page = await _getContactsPage.execute(limit: pageSize, skip: 0);
       if (!_isCurrent(requestId)) return;
-      _skip = page.length;
+      // Appended local rows have negative ids and must not count as server
+      // rows, otherwise the next skip would jump over real server data.
+      final serverCount = page.where((contact) => contact.id > 0).length;
+      _skip = serverCount;
       state = state.copyWith(
         contacts: page,
         isLoadingInitial: false,
         isLoadingMore: false,
-        hasMore: page.length == pageSize,
+        hasMore: serverCount == pageSize,
         isOffline: false,
         clearError: true,
       );
@@ -165,12 +168,15 @@ class ContactListNotifier extends Notifier<ContactsState> {
     try {
       final page = await _getContactsPage.execute(limit: pageSize, skip: 0);
       if (!_isCurrent(requestId)) return;
-      _skip = page.length;
+      // Appended local rows have negative ids and must not count as server
+      // rows, otherwise the next skip would jump over real server data.
+      final serverCount = page.where((contact) => contact.id > 0).length;
+      _skip = serverCount;
       state = state.copyWith(
         contacts: page,
         isLoadingInitial: false,
         isLoadingMore: false,
-        hasMore: page.length == pageSize,
+        hasMore: serverCount == pageSize,
         isOffline: false,
         clearError: true,
       );
@@ -224,7 +230,9 @@ class ContactListNotifier extends Notifier<ContactsState> {
     try {
       final page = await _getContactsPage.execute(limit: pageSize, skip: _skip);
       if (!_isCurrent(requestId)) return;
-      _skip += page.length;
+      // Only positive ids came from the server; local rows are free extras.
+      final serverCount = page.where((contact) => contact.id > 0).length;
+      _skip += serverCount;
       // Skip ids already visible (for example after refreshFromCache showed
       // Hive rows that belong to this server page).
       final shownIds = state.contacts.map((contact) => contact.id).toSet();
@@ -234,7 +242,7 @@ class ContactListNotifier extends Notifier<ContactsState> {
       state = state.copyWith(
         contacts: [...state.contacts, ...fresh],
         isLoadingMore: false,
-        hasMore: page.length == pageSize,
+        hasMore: serverCount == pageSize,
       );
     } on ApiException catch (error) {
       if (!_isCurrent(requestId)) return;

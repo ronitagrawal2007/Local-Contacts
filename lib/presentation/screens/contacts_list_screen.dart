@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../providers/connectivity_provider.dart';
 import '../providers/contact_list_notifier.dart';
+import '../providers/sync_controller.dart';
 import '../widgets/contact_tile.dart';
 
 /// Contacts list with search, pull-to-refresh and load-more pagination.
@@ -57,6 +59,18 @@ class _ContactsListScreenState extends ConsumerState<ContactsListScreen> {
   Widget build(BuildContext context) {
     final state = ref.watch(contactListProvider);
     final notifier = ref.read(contactListProvider.notifier);
+    final sync = ref.watch(syncControllerProvider);
+    // Only a known "none" result is offline; while loading we do not guess.
+    final isDeviceOffline =
+        ref.watch(connectivityProvider).valueOrNull == false;
+
+    // A finished flush changes Hive rows, so reload badges from the cache.
+    ref.listen<int>(syncControllerProvider.select((value) => value.revision), (
+      previous,
+      next,
+    ) {
+      if (previous != next) notifier.refreshFromCache();
+    });
 
     return Scaffold(
       appBar: AppBar(title: const Text('Contacts')),
@@ -89,16 +103,39 @@ class _ContactsListScreenState extends ConsumerState<ContactsListScreen> {
               ),
             ),
           ),
-          Expanded(child: _buildBody(state, notifier)),
+          // One strip covers both device offline and a failed request.
+          if (state.isOffline || isDeviceOffline)
+            const _StatusBanner(
+              text: 'You are offline — showing saved contacts.',
+              isError: false,
+            ),
+          if (sync.failedCount > 0)
+            _StatusBanner(
+              text: sync.failedCount == 1
+                  ? "1 change couldn't be synced"
+                  : "${sync.failedCount} changes couldn't be synced",
+              isError: true,
+              onRetry: sync.isSyncing
+                  ? null
+                  : () =>
+                        ref.read(syncControllerProvider.notifier).retryFailed(),
+            ),
+          Expanded(child: _buildBody(state, notifier, isDeviceOffline)),
         ],
       ),
     );
   }
 
-  Widget _buildBody(ContactsState state, ContactListNotifier notifier) {
+  Widget _buildBody(
+    ContactsState state,
+    ContactListNotifier notifier,
+    bool isDeviceOffline,
+  ) {
+    final isOffline = state.isOffline || isDeviceOffline;
+
     // A non-empty query always shows search progress/results, never pagination.
     if (state.query.isNotEmpty) {
-      return _buildSearchBody(state, notifier);
+      return _buildSearchBody(state, notifier, isOffline);
     }
 
     // State 1: first load with no cached contacts to show yet.
@@ -121,12 +158,12 @@ class _ContactsListScreenState extends ConsumerState<ContactsListScreen> {
     // instead of a spinner that never ends.
     if (state.contacts.isEmpty) {
       return _MessageView(
-        icon: state.isOffline ? Icons.cloud_off_outlined : Icons.people_outline,
-        title: state.isOffline ? 'No contacts saved yet' : 'No contacts yet',
-        message: state.isOffline
+        icon: isOffline ? Icons.cloud_off_outlined : Icons.people_outline,
+        title: isOffline ? 'No contacts saved yet' : 'No contacts yet',
+        message: isOffline
             ? 'You are offline. Connect to the internet, then try again.'
             : 'Pull down or tap Refresh to load contacts.',
-        buttonLabel: state.isOffline ? 'Try again' : 'Refresh',
+        buttonLabel: isOffline ? 'Try again' : 'Refresh',
         onPressed: notifier.loadInitial,
       );
     }
@@ -134,11 +171,6 @@ class _ContactsListScreenState extends ConsumerState<ContactsListScreen> {
     // State 4: loaded list with pull-to-refresh and a bottom load-more trigger.
     return Column(
       children: [
-        if (state.isOffline)
-          const _StatusBanner(
-            text: 'You are offline — showing saved contacts.',
-            isError: false,
-          ),
         if (state.errorMessage != null)
           _StatusBanner(
             text: state.errorMessage!,
@@ -186,7 +218,12 @@ class _ContactsListScreenState extends ConsumerState<ContactsListScreen> {
   }
 
   /// Search spinner, error, no-match message, or a plain non-paginated list.
-  Widget _buildSearchBody(ContactsState state, ContactListNotifier notifier) {
+  /// Offline banners are drawn once by build(), above this body.
+  Widget _buildSearchBody(
+    ContactsState state,
+    ContactListNotifier notifier,
+    bool isOffline,
+  ) {
     if (state.isSearching) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -202,49 +239,27 @@ class _ContactsListScreenState extends ConsumerState<ContactsListScreen> {
     }
 
     if (state.contacts.isEmpty) {
-      return Column(
-        children: [
-          if (state.isOffline)
-            const _StatusBanner(
-              text: 'You are offline — showing saved contacts.',
-              isError: false,
-            ),
-          Expanded(
-            child: _MessageView(
-              icon: Icons.search_off,
-              title: 'No contacts match "${state.query}"',
-              message: state.isOffline
-                  ? 'You are offline. Only saved contacts were searched.'
-                  : 'Try a different name or email.',
-              buttonLabel: 'Clear search',
-              onPressed: () => _clearSearch(notifier),
-            ),
-          ),
-        ],
+      return _MessageView(
+        icon: Icons.search_off,
+        title: 'No contacts match "${state.query}"',
+        message: isOffline
+            ? 'You are offline. Only saved contacts were searched.'
+            : 'Try a different name or email.',
+        buttonLabel: 'Clear search',
+        onPressed: () => _clearSearch(notifier),
       );
     }
 
-    return Column(
-      children: [
-        if (state.isOffline)
-          const _StatusBanner(
-            text: 'You are offline — showing saved contacts.',
-            isError: false,
-          ),
-        Expanded(
-          child: ListView.builder(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            itemCount: state.contacts.length,
-            itemBuilder: (context, index) {
-              final contact = state.contacts[index];
-              return ContactTile(
-                contact: contact,
-                onTap: () => _openDetail(contact.id, notifier),
-              );
-            },
-          ),
-        ),
-      ],
+    return ListView.builder(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      itemCount: state.contacts.length,
+      itemBuilder: (context, index) {
+        final contact = state.contacts[index];
+        return ContactTile(
+          contact: contact,
+          onTap: () => _openDetail(contact.id, notifier),
+        );
+      },
     );
   }
 }

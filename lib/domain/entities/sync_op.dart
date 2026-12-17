@@ -15,6 +15,9 @@ enum SyncOpType {
 
 /// One queued local change that still has to be sent to the server.
 class SyncOp {
+  /// Failed attempts allowed before the op is marked failed permanently.
+  static const int maxRetries = 3;
+
   const SyncOp({
     required this.opId,
     required this.type,

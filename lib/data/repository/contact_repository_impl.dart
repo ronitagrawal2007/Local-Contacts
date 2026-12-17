@@ -170,6 +170,26 @@ class ContactRepositoryImpl implements ContactRepository {
   Future<Contact> updateContact(Contact contact) async {
     final pending = contact.copyWith(syncStatus: SyncStatus.pending);
     await _store.put(pending);
+
+    // A never-synced contact still has its create op waiting. Editing it only
+    // replaces that create's payload; an update for a negative id cannot work.
+    for (final op in _queue.all()) {
+      if (op.contactId == pending.id && op.type == SyncOpType.create) {
+        await _queue.update(
+          SyncOp(
+            opId: op.opId,
+            type: SyncOpType.create,
+            contactId: pending.id,
+            payload: pending.toJson(),
+            createdAt: op.createdAt,
+            retries: 0,
+            status: 'pending',
+          ),
+        );
+        return pending;
+      }
+    }
+
     await _queue.enqueue(
       SyncOp(
         opId: _nextOpId(),
@@ -184,7 +204,20 @@ class ContactRepositoryImpl implements ContactRepository {
 
   @override
   Future<void> deleteContact(int id) async {
+    final existingOps = _queue.all().where((op) => op.contactId == id).toList();
+    final hadCreate = existingOps.any((op) => op.type == SyncOpType.create);
+
     await _store.delete(id);
+
+    // A delete replaces every earlier create/update for this contact.
+    for (final op in existingOps) {
+      await _queue.remove(op.opId);
+    }
+
+    // A never-synced local row only existed on this device: its create and
+    // delete cancel out, so there is nothing to send to the server.
+    if (id < 0 && hadCreate) return;
+
     await _queue.enqueue(
       SyncOp(
         opId: _nextOpId(),
@@ -200,18 +233,51 @@ class ContactRepositoryImpl implements ContactRepository {
   List<SyncOp> getPendingOps() => _queue.all();
 
   @override
+  Future<void> resetFailedOps() async {
+    for (final op in _queue.all()) {
+      if (op.status != 'failed') continue;
+
+      await _queue.update(op.copyWith(status: 'pending', retries: 0));
+
+      // Put the badge back to pending while the retry is running.
+      final contact = _store.readById(op.contactId);
+      if (contact != null && contact.syncStatus == SyncStatus.failed) {
+        await _store.put(contact.copyWith(syncStatus: SyncStatus.pending));
+      }
+    }
+  }
+
+  @override
   Future<void> markOpDone(String opId) => _queue.remove(opId);
 
   @override
   Future<void> markOpFailed(String opId) async {
     for (final op in _queue.all()) {
-      if (op.opId == opId) {
-        await _queue.update(
-          op.copyWith(status: 'failed', retries: op.retries + 1),
-        );
-        return;
+      if (op.opId != opId) continue;
+
+      final retries = op.retries + 1;
+      final isFailed = retries >= SyncOp.maxRetries;
+
+      await _queue.update(
+        op.copyWith(status: isFailed ? 'failed' : 'pending', retries: retries),
+      );
+
+      // The contact itself only turns failed once the queue gives up.
+      if (isFailed) {
+        final contact = _store.readById(op.contactId);
+        if (contact != null) {
+          await _store.put(contact.copyWith(syncStatus: SyncStatus.failed));
+        }
       }
+      return;
     }
+  }
+
+  @override
+  Future<void> setContactSyncStatus(int id, SyncStatus status) async {
+    final contact = _store.readById(id);
+    if (contact == null) return;
+    await _store.put(contact.copyWith(syncStatus: status));
   }
 
   /// Unique queue id: timestamp plus a per-repository counter.

@@ -5,6 +5,7 @@ import 'api_service.dart';
 import 'local/hive_contacts_store.dart';
 import 'local/hive_sync_queue.dart';
 import 'repository/contact_repository_impl.dart';
+import 'sync/sync_service.dart';
 
 /// The single ApiService used by the app.
 final apiServiceProvider = Provider<ApiService>((ref) {
@@ -30,5 +31,13 @@ final contactRepositoryProvider = Provider<ContactRepository>((ref) {
     api: ref.watch(apiServiceProvider),
     store: ref.watch(contactsStoreProvider),
     queue: ref.watch(syncQueueProvider),
+  );
+});
+
+/// Sends queued changes using the same API and repository as the screens.
+final syncServiceProvider = Provider<SyncService>((ref) {
+  return SyncService(
+    api: ref.watch(apiServiceProvider),
+    repository: ref.watch(contactRepositoryProvider),
   );
 });

@@ -6,6 +6,7 @@ import 'core/app_router.dart';
 import 'data/data_providers.dart';
 import 'data/local/hive_contacts_store.dart';
 import 'data/local/hive_sync_queue.dart';
+import 'presentation/providers/sync_controller.dart';
 
 Future<void> main() async {
   // Required before using plugins such as Hive's path_provider.
@@ -31,11 +32,15 @@ Future<void> main() async {
 }
 
 /// Root widget: Material 3 light theme with a teal seed colour.
-class LocalContactsApp extends StatelessWidget {
+class LocalContactsApp extends ConsumerWidget {
   const LocalContactsApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Starting the controller here keeps sync alive app-wide, even on a deep
+    // link that opens the detail screen before the list exists.
+    ref.watch(syncControllerProvider);
+
     return MaterialApp.router(
       title: 'Local Contacts',
       debugShowCheckedModeBanner: false,

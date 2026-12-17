@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../domain/entities/contact.dart';
 import '../providers/contact_detail_providers.dart';
+import '../providers/sync_controller.dart';
 import '../widgets/sync_badge.dart';
 
 /// Shows one cached contact; refreshes synced rows from the API after frame 1.
@@ -107,6 +108,18 @@ class _ContactDetailScreenState extends ConsumerState<ContactDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // A finished flush changes the badge in Hive, so reload this open contact.
+    ref.listen<int>(syncControllerProvider.select((value) => value.revision), (
+      previous,
+      next,
+    ) {
+      if (previous == next) return;
+      final reloaded = ref
+          .read(getContactByIdProvider)
+          .execute(widget.contactId);
+      setState(() => _contact = reloaded);
+    });
+
     final contact = _contact;
 
     return Scaffold(
