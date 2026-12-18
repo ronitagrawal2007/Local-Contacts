@@ -47,12 +47,11 @@ class ContactRepositoryImpl implements ContactRepository {
     }
 
     if (skip == 0) {
-      // New local contacts have negative ids and never appear in a server page.
+      // Device-created contacts have negative ids and never appear on the
+      // server, so keep every one visible even after its create sync succeeds.
       for (final local in _store.readAll()) {
         final notInPage = !contacts.any((contact) => contact.id == local.id);
-        if (local.id < 0 &&
-            local.syncStatus != SyncStatus.synced &&
-            notInPage) {
+        if (local.id < 0 && notInPage) {
           contacts.add(local);
         }
       }
@@ -80,13 +79,16 @@ class ContactRepositoryImpl implements ContactRepository {
       }
 
       // Local changes are not on the server yet, so match them from Hive too.
+      // Negative ids are local-only forever, so include them at any status.
       final needle = trimmed.toLowerCase();
       for (final local in _store.readAll()) {
         final matches =
             local.name.toLowerCase().contains(needle) ||
             local.email.toLowerCase().contains(needle);
         final alreadyAdded = contacts.any((c) => c.id == local.id);
-        if (local.syncStatus != SyncStatus.synced && matches && !alreadyAdded) {
+        if ((local.id < 0 || local.syncStatus != SyncStatus.synced) &&
+            matches &&
+            !alreadyAdded) {
           contacts.add(local);
         }
       }
@@ -110,6 +112,8 @@ class ContactRepositoryImpl implements ContactRepository {
   @override
   Future<Contact?> refreshContact(int id) async {
     final local = _store.readById(id);
+    // Device-created ids do not exist on the server; never GET a negative id.
+    if (id < 0) return local;
     if (local != null && local.syncStatus != SyncStatus.synced) {
       // Do not even call the server for a local edit waiting to sync.
       return local;

@@ -89,6 +89,13 @@ class SyncService {
 
   /// Runs the API call that matches the queued operation.
   Future<void> _send(SyncOp op) {
+    // DummyJSON simulated creates never persist (their returned id 404s), so
+    // device-created contacts are local-only and their update/delete ops
+    // resolve locally on flush.
+    if (op.contactId < 0 && op.type != SyncOpType.create) {
+      return Future<void>.value();
+    }
+
     switch (op.type) {
       case SyncOpType.create:
         return _api.createUser(op.payload ?? const <String, dynamic>{});
