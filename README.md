@@ -245,3 +245,28 @@ These numbers are approximate and may move by a line or two.
 - Missing text fields become empty strings.
 - Pending and failed local rows always win over server copies of the same id.
 - Local timestamps are used for negative contact ids and queue operation ids; a per-repository counter keeps operation ids unique within the same microsecond.
+
+
+## GitHub Link
+
+https://github.com/ronitagrawal2007/Local-Contacts
+
+## App Link
+
+https://github.com/ronitagrawal2007/Local-Contacts/releases/tag/v1.0.0
+
+## Image
+
+<img width="575" height="1280" alt="image" src="https://github.com/user-attachments/assets/bd8801e1-a8c6-4840-9795-fa493ff124d5" />
+<img width="575" height="1280" alt="image" src="https://github.com/user-attachments/assets/ce8d01c5-2bc5-40d6-9dc7-0e5d7d8c8fbe" />
+<img width="575" height="1280" alt="image" src="https://github.com/user-attachments/assets/126d080b-8153-4bda-9f29-1e522b9c6b35" />
+<img width="575" height="1280" alt="image" src="https://github.com/user-attachments/assets/56023b47-4a5b-44f5-a22b-2657dcf03091" />
+<img width="575" height="1280" alt="image" src="https://github.com/user-attachments/assets/e0eb0847-5681-4693-92fe-5ccd94cba827" />
+<img width="575" height="1280" alt="image" src="https://github.com/user-attachments/assets/100f68ba-1b31-4846-b3ed-f49bd31e65d1" />
+<img width="575" height="1280" alt="image" src="https://github.com/user-attachments/assets/1d336553-4b5a-4f63-82e8-aeffb28fd10e" />
+<img width="575" height="1280" alt="image" src="https://github.com/user-attachments/assets/f087c11c-593e-4095-95db-f529ced26b88" />   
+
+
+## Video
+
+
