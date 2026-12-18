@@ -213,6 +213,21 @@ class ContactListNotifier extends Notifier<ContactsState> {
     );
   }
 
+  /// Replaces visible rows with their latest Hive copies after a sync flush.
+  /// Unlike refreshFromCache, this leaves in-flight requests and the loading
+  /// state alone so a startup flush cannot cancel the first page load.
+  void refreshBadgesFromCache() {
+    if (_disposed) return;
+    final latest = {
+      for (final contact in _getCachedContacts.execute()) contact.id: contact,
+    };
+    state = state.copyWith(
+      contacts: [
+        for (final contact in state.contacts) latest[contact.id] ?? contact,
+      ],
+    );
+  }
+
   /// Loads the next page when the user scrolls near the bottom.
   Future<void> loadMore() async {
     if (state.query.isNotEmpty ||

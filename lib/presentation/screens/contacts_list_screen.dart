@@ -64,12 +64,13 @@ class _ContactsListScreenState extends ConsumerState<ContactsListScreen> {
     final isDeviceOffline =
         ref.watch(connectivityProvider).valueOrNull == false;
 
-    // A finished flush changes Hive rows, so reload badges from the cache.
+    // A finished flush changes Hive rows, so refresh visible badges from the
+    // cache without cancelling any load that is still in flight.
     ref.listen<int>(syncControllerProvider.select((value) => value.revision), (
       previous,
       next,
     ) {
-      if (previous != next) notifier.refreshFromCache();
+      if (previous != next) notifier.refreshBadgesFromCache();
     });
 
     return Scaffold(

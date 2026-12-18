@@ -42,13 +42,13 @@ class Contact {
 
   /// Converts the Contact to a plain Map for Hive.
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'email': email,
-        'phone': phone,
-        'avatar': avatar,
-        'syncStatus': syncStatus.label,
-      };
+    'id': id,
+    'name': name,
+    'email': email,
+    'phone': phone,
+    'avatar': avatar,
+    'syncStatus': syncStatus.label,
+  };
 
   /// Returns a copy with only the given fields changed.
   Contact copyWith({
