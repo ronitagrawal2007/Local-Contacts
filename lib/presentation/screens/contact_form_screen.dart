@@ -6,6 +6,7 @@ import '../../core/validators.dart';
 import '../../domain/entities/contact.dart';
 import '../providers/contact_detail_providers.dart';
 import '../providers/contact_form_providers.dart';
+import '../providers/sync_controller.dart';
 
 /// Create (/contact/new) or edit (/contact/:id/edit) form.
 /// Passing no contactId creates a new contact.
@@ -78,6 +79,7 @@ class _ContactFormScreenState extends ConsumerState<ContactFormScreen> {
         await ref.read(updateContactProvider).execute(draft);
       }
       if (!mounted) return;
+      ref.read(syncControllerProvider.notifier).scheduleFlush();
       _leaveForm();
     } catch (_) {
       if (!mounted) return;

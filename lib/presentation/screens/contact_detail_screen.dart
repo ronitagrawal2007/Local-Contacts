@@ -94,6 +94,7 @@ class _ContactDetailScreenState extends ConsumerState<ContactDetailScreen> {
 
     await ref.read(deleteContactProvider).execute(widget.contactId);
     if (!mounted) return;
+    ref.read(syncControllerProvider.notifier).scheduleFlush();
     _leaveToList();
   }
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/data_providers.dart';
@@ -46,12 +48,14 @@ class SyncController extends Notifier<SyncState> {
   late SyncService _syncService;
   late GetPendingOps _getPendingOps;
   late ResetFailedOps _resetFailedOps;
+  Timer? _flushTimer;
 
   @override
   SyncState build() {
     _syncService = ref.watch(syncServiceProvider);
     _getPendingOps = ref.watch(getPendingOpsProvider);
     _resetFailedOps = ref.watch(resetFailedOpsProvider);
+    ref.onDispose(() => _flushTimer?.cancel());
 
     // Auto-flush only on the offline -> online edge.
     ref.listen<AsyncValue<bool>>(connectivityProvider, (previous, next) {
@@ -70,6 +74,17 @@ class SyncController extends Notifier<SyncState> {
     }
 
     return SyncState(failedCount: _failedCount());
+  }
+
+  /// Coalesces mutations made while online into one flush after ~300 ms.
+  void scheduleFlush() {
+    if (state.isSyncing) return;
+    if (ref.read(connectivityProvider).valueOrNull == false) return;
+    _flushTimer?.cancel();
+    _flushTimer = Timer(const Duration(milliseconds: 300), () {
+      _flushTimer = null;
+      flush();
+    });
   }
 
   /// Sends pending operations; does nothing if a flush is already running.

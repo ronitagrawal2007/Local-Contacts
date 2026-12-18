@@ -119,6 +119,7 @@ test/
   data/sync/sync_service_test.dart
   presentation/contacts_list_screen_test.dart
   presentation/contact_form_screen_test.dart
+  presentation/sync_controller_test.dart
 ```
 
 - **Presentation** contains screens, widgets and Riverpod providers/notifiers. Screens watch state and call notifier methods; they do not construct repositories or reach global data objects.
@@ -142,6 +143,7 @@ test/
 - **The sync queue lives in `sync_box`.** Every create, update and delete is stored as a `SyncOp` with a payload, retry count and status. Operations are sent in FIFO order.
 - **Badges show sync state.** `Synced` is a green check, `Pending` is an amber label, and `Failed` is a red label on the contact row and detail screen.
 - **Automatic flush.** `SyncController` flushes once at startup if the device is already online, and again whenever connectivity changes from offline to online. A second flush cannot overlap an active one.
+- **Online mutations flush automatically.** A mutation made while online schedules a debounced (~300 ms) flush so badges flip to Synced without waiting for a reconnect.
 - **Retry with backoff.** Each operation is attempted up to three times. `backoffFor(retries)` is `2^retries` seconds capped at 30 seconds: 2, 4, 8, ... 30. In one flush run the waits are 2 seconds after the first failure and 4 seconds after the second; the third failure marks the operation failed. Later flushes skip failed operations until the user retries.
 - **Failure banner.** When any operation is failed, the list shows `1 change couldn't be synced` or `N changes couldn't be synced` with a **Retry** button. Retry resets failed operations to pending and flushes immediately.
 - **Startup flush does not cancel the first page.** A finished flush bumps a revision that makes visible rows refresh their badges from Hive through `refreshBadgesFromCache()`. That method does not cancel an in-flight request or change loading flags, so the startup flush cannot abort the first page load.
@@ -184,10 +186,11 @@ Run all tests with:
 flutter test
 ```
 
-There are 44 tests:
+There are 47 tests:
 
 - **24 repository unit tests** (`test/data/repository/contact_repository_test.dart`): real Hive boxes in a unique temporary directory per test, a mocktail-mocked `ApiService`, and no real network calls. They cover page mapping and caching, parse/server/network errors, local-row merging, search fallback, refresh rules, create/update/delete queue behaviour, retry marking and badge updates.
 - **6 sync-service unit tests** (`test/data/sync/sync_service_test.dart`): FIFO sends, backoff/failure/reset, skipping already-failed operations, local-only negative-id update/delete, `backoffFor`, and re-entrancy.
+- **3 sync-controller tests** (`test/presentation/sync_controller_test.dart`): an online save schedules one flush and syncs the create, an offline save stays pending without an API call, and duplicate schedules coalesce into one flush.
 - **9 list widget tests** (`test/presentation/contacts_list_screen_test.dart`): loading, empty, error/retry, offline banner, failed-change banner, search debounce, stale responses, and small-screen/text-scale layout.
 - **5 form widget tests** (`test/presentation/contact_form_screen_test.dart`): validation, create, double-tap, edit prefill and update. Widget tests use an in-memory `FakeContactRepository`, with no Hive, disk or network I/O.
 
@@ -195,13 +198,13 @@ Approximate line coverage from `flutter test --coverage` on the final code:
 
 | Area | Line coverage |
 | --- | --- |
-| `lib/data` (all) | 80.5% |
+| `lib/data` (all) | 80.9% |
 | `lib/data/sync` | 97.8% |
 | `lib/data/repository` | 98.5% |
 | `lib/data/local` | 90.9% |
 | `lib/domain` | 87.5% |
-| `lib/presentation` | 73.8% |
-| `lib/` overall | 77.7% |
+| `lib/presentation` | 75.2% |
+| `lib/` overall | 78.5% |
 
 These numbers are approximate and may move by a line or two.
 
@@ -217,7 +220,7 @@ These numbers are approximate and may move by a line or two.
 - Retry with exponential backoff, failure banner and manual Retry.
 - Connectivity awareness with automatic flush at startup and when coming online.
 - go_router navigation.
-- 44 tests passing.
+- 47 tests passing.
 - Release APK built successfully.
 
 **Skipped optional bonuses**
@@ -233,7 +236,7 @@ These numbers are approximate and may move by a line or two.
 - Contacts created on the device are local-only forever because their negative ids do not exist on DummyJSON.
 - The app uses a single global contact store; there is no multi-user or per-account separation.
 
-**Verification note:** `flutter analyze` reports no issues, all 44 tests pass, and `flutter build apk --release` produced `build/app/outputs/flutter-apk/app-release.apk`. No physical-device or browser run was performed. Manual smoke testing on a phone/Chrome before submission is recommended.
+**Verification note:** `flutter analyze` reports no issues, all 47 tests pass, and `flutter build apk --release` produced `build/app/outputs/flutter-apk/app-release.apk`. On a connected Xiaomi Android 16 phone, the release APK installed, launched, and loaded real DummyJSON contacts with `Synced` badges and no crash logs. The phone blocked automated input injection (`INJECT_EVENTS`), so the create-contact -> `Synced` smoke step was not completed on device and still needs manual testing.
 
 ## Assumptions
 
