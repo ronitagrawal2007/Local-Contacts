@@ -236,7 +236,7 @@ These numbers are approximate and may move by a line or two.
 - Contacts created on the device are local-only forever because their negative ids do not exist on DummyJSON.
 - The app uses a single global contact store; there is no multi-user or per-account separation.
 
-**Verification note:** `flutter analyze` reports no issues, all 48 tests pass, and `flutter build apk --release` produced `build/app/outputs/flutter-apk/app-release.apk`. On a connected Xiaomi Android 16 phone, the release APK installed, launched, and loaded real DummyJSON contacts with `Synced` badges and no crash logs. The phone blocked automated input injection (`INJECT_EVENTS`), so the create-contact -> `Synced` smoke step was not completed on device and still needs manual testing.
+**Verification note:** `flutter analyze` reports no issues, all 48 tests pass, and `flutter build apk --release` produced `build/app/outputs/flutter-apk/app-release.apk`. On a connected Xiaomi Android 16 phone, the release APK installed, launched, and loaded real DummyJSON contacts with `Synced` badges and no crash logs. The create-contact -> `Synced` flow was manually confirmed on the same Xiaomi Android 16 phone with the release APK, showing the row move from `Pending` to `Synced` within a couple of seconds; automated input injection (`INJECT_EVENTS`) remains blocked on that device, so the manual check was used instead.
 
 ## Assumptions
 
