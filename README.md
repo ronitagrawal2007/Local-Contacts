@@ -186,11 +186,11 @@ Run all tests with:
 flutter test
 ```
 
-There are 47 tests:
+There are 48 tests:
 
 - **24 repository unit tests** (`test/data/repository/contact_repository_test.dart`): real Hive boxes in a unique temporary directory per test, a mocktail-mocked `ApiService`, and no real network calls. They cover page mapping and caching, parse/server/network errors, local-row merging, search fallback, refresh rules, create/update/delete queue behaviour, retry marking and badge updates.
 - **6 sync-service unit tests** (`test/data/sync/sync_service_test.dart`): FIFO sends, backoff/failure/reset, skipping already-failed operations, local-only negative-id update/delete, `backoffFor`, and re-entrancy.
-- **3 sync-controller tests** (`test/presentation/sync_controller_test.dart`): an online save schedules one flush and syncs the create, an offline save stays pending without an API call, and duplicate schedules coalesce into one flush.
+- **4 sync-controller tests** (`test/presentation/sync_controller_test.dart`): an online save schedules one flush and syncs the create, an offline save stays pending without an API call, duplicate schedules coalesce into one flush, and a mutation during an active flush schedules one coalesced follow-up flush.
 - **9 list widget tests** (`test/presentation/contacts_list_screen_test.dart`): loading, empty, error/retry, offline banner, failed-change banner, search debounce, stale responses, and small-screen/text-scale layout.
 - **5 form widget tests** (`test/presentation/contact_form_screen_test.dart`): validation, create, double-tap, edit prefill and update. Widget tests use an in-memory `FakeContactRepository`, with no Hive, disk or network I/O.
 
@@ -203,8 +203,8 @@ Approximate line coverage from `flutter test --coverage` on the final code:
 | `lib/data/repository` | 98.5% |
 | `lib/data/local` | 90.9% |
 | `lib/domain` | 87.5% |
-| `lib/presentation` | 75.2% |
-| `lib/` overall | 78.5% |
+| `lib/presentation` | 75.3% |
+| `lib/` overall | 78.6% |
 
 These numbers are approximate and may move by a line or two.
 
@@ -220,7 +220,7 @@ These numbers are approximate and may move by a line or two.
 - Retry with exponential backoff, failure banner and manual Retry.
 - Connectivity awareness with automatic flush at startup and when coming online.
 - go_router navigation.
-- 47 tests passing.
+- 48 tests passing.
 - Release APK built successfully.
 
 **Skipped optional bonuses**
@@ -236,7 +236,7 @@ These numbers are approximate and may move by a line or two.
 - Contacts created on the device are local-only forever because their negative ids do not exist on DummyJSON.
 - The app uses a single global contact store; there is no multi-user or per-account separation.
 
-**Verification note:** `flutter analyze` reports no issues, all 47 tests pass, and `flutter build apk --release` produced `build/app/outputs/flutter-apk/app-release.apk`. On a connected Xiaomi Android 16 phone, the release APK installed, launched, and loaded real DummyJSON contacts with `Synced` badges and no crash logs. The phone blocked automated input injection (`INJECT_EVENTS`), so the create-contact -> `Synced` smoke step was not completed on device and still needs manual testing.
+**Verification note:** `flutter analyze` reports no issues, all 48 tests pass, and `flutter build apk --release` produced `build/app/outputs/flutter-apk/app-release.apk`. On a connected Xiaomi Android 16 phone, the release APK installed, launched, and loaded real DummyJSON contacts with `Synced` badges and no crash logs. The phone blocked automated input injection (`INJECT_EVENTS`), so the create-contact -> `Synced` smoke step was not completed on device and still needs manual testing.
 
 ## Assumptions
 

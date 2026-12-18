@@ -177,4 +177,49 @@ void main() {
     expect(repo.getContactById(created.id)!.syncStatus, SyncStatus.synced);
     verify(() => api.createUser(any())).called(1);
   });
+
+  test(
+    'mutation during an active flush schedules one follow-up flush',
+    () async {
+      await start(online: true);
+      final gate = Completer<void>();
+      final firstCallStarted = Completer<void>();
+      var createCalls = 0;
+      when(() => api.createUser(any())).thenAnswer((_) async {
+        createCalls++;
+        if (createCalls == 1) {
+          firstCallStarted.complete();
+          await gate.future;
+        }
+        return {'id': 209};
+      });
+
+      final first = await repo.createContact(contact(0, name: 'First'));
+      final baseline = service.flushCalls;
+      final controller = container.read(syncControllerProvider.notifier);
+
+      controller.scheduleFlush();
+      await firstCallStarted.future;
+      expect(container.read(syncControllerProvider).isSyncing, isTrue);
+
+      final second = await repo.createContact(contact(0, name: 'Second'));
+      controller.scheduleFlush();
+      controller.scheduleFlush();
+
+      gate.complete();
+      await waitUntil(
+        () =>
+            repo.getPendingOps().isEmpty &&
+            repo.getContactById(first.id)!.syncStatus == SyncStatus.synced &&
+            repo.getContactById(second.id)!.syncStatus == SyncStatus.synced &&
+            !container.read(syncControllerProvider).isSyncing,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+
+      expect(repo.getContactById(first.id)!.syncStatus, SyncStatus.synced);
+      expect(repo.getContactById(second.id)!.syncStatus, SyncStatus.synced);
+      expect(service.flushCalls, baseline + 2);
+      verify(() => api.createUser(any())).called(2);
+    },
+  );
 }

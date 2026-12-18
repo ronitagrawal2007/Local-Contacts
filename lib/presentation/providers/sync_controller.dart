@@ -49,6 +49,7 @@ class SyncController extends Notifier<SyncState> {
   late GetPendingOps _getPendingOps;
   late ResetFailedOps _resetFailedOps;
   Timer? _flushTimer;
+  bool _flushAgain = false;
 
   @override
   SyncState build() {
@@ -78,11 +79,18 @@ class SyncController extends Notifier<SyncState> {
 
   /// Coalesces mutations made while online into one flush after ~300 ms.
   void scheduleFlush() {
-    if (state.isSyncing) return;
     if (ref.read(connectivityProvider).valueOrNull == false) return;
+    if (state.isSyncing) {
+      _flushAgain = true;
+      return;
+    }
     _flushTimer?.cancel();
     _flushTimer = Timer(const Duration(milliseconds: 300), () {
       _flushTimer = null;
+      if (state.isSyncing) {
+        _flushAgain = true;
+        return;
+      }
       flush();
     });
   }
@@ -122,6 +130,10 @@ class SyncController extends Notifier<SyncState> {
       failedCount: _failedCount(),
       revision: state.revision + 1,
     );
+    if (_flushAgain) {
+      _flushAgain = false;
+      scheduleFlush();
+    }
   }
 
   int _failedCount() {
